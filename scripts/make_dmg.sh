@@ -22,6 +22,9 @@ cp .build/release/Xipixiaojuchang "$APP/Contents/MacOS/Xipixiaojuchang"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/Prompts "$APP/Contents/Resources/"
+if [ -d Resources/Models ]; then
+  cp -R Resources/Models "$APP/Contents/Resources/"
+fi
 xattr -cr "$APP"
 codesign --force --sign - "$APP"
 

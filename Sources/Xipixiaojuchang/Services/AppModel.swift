@@ -44,6 +44,13 @@ final class AppModel {
     /// 音色没挂上的分镜：分镜 ID → 「周承山：渠道不收参考音频」（`syncShotVoices` 写，段落详情底下显示；不存盘）
     var voiceSyncSkips: [UUID: [String]] = [:]
 
+    /// 本机 CoreML 2× 超分状态（瞬态，不落盘；单路排队防无风扇机型过热）
+    var shotUpscaleStates: [UUID: ShotUpscaleState] = [:]
+    @ObservationIgnored var upscaleQueue: [(shotID: UUID, sourceTaskID: String)] = []
+    @ObservationIgnored var upscaleWorkerTask: Task<Void, Never>?
+    @ObservationIgnored var activeUpscaleShotID: UUID?
+    @ObservationIgnored var activeUpscaleCancelFlag: UpscaleCancelFlag?
+
     /// 按模型名找渠道/模型（同名以先出现的为准）
     func channel(forModel name: String) -> (ModelChannel, ChannelModel)? {
         guard !name.isEmpty else { return nil }
@@ -1424,7 +1431,7 @@ final class AppModel {
     }
 
     /// 换到别的版本前：当前是「待生成」的话，把它的提示词收起来（点回「待生成」还能拿回来）
-    private func parkPendingVersion(_ i: Int) {
+    func parkPendingVersion(_ i: Int) {
         guard shots[i].pendingIsCurrent else { return }
         shots[i].pendingPrompt = shots[i].prompt
         shots[i].pendingIsCurrent = false
@@ -3560,7 +3567,7 @@ final class AppModel {
     // MARK: - 提交分镜
 
     /// 下载文件名「X-分镜-Y」（X=项目内分镜序号 1 起，Y=该分镜即将提交的版本号）；阿拉伯数字开头便于文件排序
-    private func shotFileName(shotID: UUID) -> String {
+    func shotFileName(shotID: UUID) -> String {
         guard let shot = shots.first(where: { $0.id == shotID }) else { return "" }
         // 版本号 = 这个分镜**已用过的最大版本 + 1**（从旧任务的文件名里数）。
         // ⚠️ 不能用 `taskIDs.count + 1`：删过任务/重下过之后 count 和已用版本会错位 → 撞名，
@@ -4254,6 +4261,8 @@ final class AppModel {
         var parts: [String] = []
         let videos = store.tasks.filter { $0.phase == .queued || $0.phase == .inProgress }.count + submittingShotIDs.count
         if videos > 0 { parts.append("\(videos) 个视频") }
+        let upscales = shotUpscaleStates.values.filter(\.isBusy).count
+        if upscales > 0 { parts.append("\(upscales) 个超分") }
         let images = imageItems.filter { $0.status.isBusy }.count
         if images > 0 { parts.append("\(images) 张图") }
         if pipelineFlow.batches.values.contains(where: { !$0.finished }) { parts.append("剧本 AI 任务") }

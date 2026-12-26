@@ -60,9 +60,15 @@ enum WorkbenchVersions {
         let logical = StageName.compose(name, stage: stage)
         let pool = cards.filter { $0.type == kind.subjectType && StageName.match(card: $0, logical: logical) > 0 }
         for index in ownedRefIndices(name: logical, shot: shot, app: app, library: lookup) {
-            guard let resultID = lookup(shot.imageRefs[index].libraryItemID)?.imageGenResultID,
-                  let card = pool.first(where: { $0.results.contains { $0.id == resultID } }) else { continue }
-            return card.id
+            guard let item = lookup(shot.imageRefs[index].libraryItemID) else { continue }
+            if let resultID = item.imageGenResultID,
+               let card = pool.first(where: { $0.results.contains { $0.id == resultID } }) {
+                return card.id
+            }
+            if let cardID = item.imageGenItemID,
+               let card = pool.first(where: { $0.id == cardID }) {
+                return card.id
+            }
         }
         return nil
     }

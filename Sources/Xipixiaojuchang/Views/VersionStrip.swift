@@ -165,7 +165,8 @@ struct ShotVersionColumn: View {
             guard let task = app.store.task(id: id) else { return nil }
             let number = task.versionNumber(in: shot.taskIDs)
             if let path = task.localVideoPath, FileManager.default.fileExists(atPath: path) {
-                return .init(id: id, number: number, thumbnail: AnyView(VideoThumbnailView(path: path)))
+                return .init(id: id, number: number, thumbnail: AnyView(VideoThumbnailView(path: path)),
+                             label: task.isUpscaled2x ? "第 \(number) 版 · 超分 2x" : nil)
             }
             let note: String
             switch task.phase {

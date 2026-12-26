@@ -26,6 +26,9 @@ fi
 if [ -d Resources/Prompts ]; then
   cp -R Resources/Prompts "$APP/Contents/Resources/"
 fi
+if [ -d Resources/Models ]; then
+  cp -R Resources/Models "$APP/Contents/Resources/"
+fi
 
 # ad-hoc 签名（本地构建无 quarantine；同时稳定 Keychain 访问）
 xattr -cr "$APP"

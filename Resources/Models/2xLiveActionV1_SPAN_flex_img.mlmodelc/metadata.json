@@ -1,0 +1,78 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "storagePrecision" : "Float16",
+    "outputSchema" : [
+      {
+        "formattedType" : "Image (Color 1 × 1)",
+        "hasSizeFlexibility" : "1",
+        "shortDescription" : "",
+        "sizeRange" : "[[1, -1], [1, -1]]",
+        "width" : "1",
+        "type" : "Image",
+        "isColor" : "1",
+        "height" : "1",
+        "sizeFlexibility" : "1... × 1...",
+        "colorspace" : "RGB",
+        "name" : "output",
+        "isOptional" : "0"
+      }
+    ],
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 8,
+    "mlProgramOperationTypeHistogram" : {
+      "Ios16.sigmoid" : 6,
+      "Ios17.convTranspose" : 1,
+      "Ios17.clip" : 1,
+      "Ios17.cast" : 2,
+      "Ios17.conv" : 22,
+      "Ios17.mul" : 8,
+      "Ios17.add" : 6,
+      "Ios17.concat" : 1,
+      "Ios17.sub" : 6,
+      "Ios16.silu" : 12
+    },
+    "computePrecision" : "Mixed (Float16, Float32, Int32)",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "14.0",
+      "tvOS" : "17.0",
+      "visionOS" : "1.0",
+      "watchOS" : "10.0",
+      "iOS" : "17.0",
+      "macCatalyst" : "17.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-25",
+      "com.github.apple.coremltools.source" : "torch==2.16.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchExport::ATEN"
+    },
+    "inputSchema" : [
+      {
+        "formattedType" : "Image (Color 480 × 854)",
+        "hasSizeFlexibility" : "1",
+        "shortDescription" : "",
+        "sizeRange" : "[[64, 1920], [64, 1920]]",
+        "width" : "480",
+        "type" : "Image",
+        "isColor" : "1",
+        "height" : "854",
+        "sizeFlexibility" : "64...1920 × 64...1920",
+        "colorspace" : "RGB",
+        "name" : "input",
+        "isOptional" : "0"
+      }
+    ],
+    "generatedClassName" : "_2xLiveActionV1_SPAN_flex_img",
+    "method" : "predict"
+  }
+]

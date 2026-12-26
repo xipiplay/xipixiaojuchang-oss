@@ -114,6 +114,29 @@ enum DownloadService {
         return destination
     }
 
+    /// 本地已生成的 MP4 文件转存进项目视频目录（原子落盘、零整文件内存拷贝、同名不覆盖）。
+    static func saveLocalVideo(
+        fromFile sourceURL: URL,
+        fileName: String,
+        projectKey: String,
+        directoryOverride: URL? = nil
+    ) throws -> URL {
+        let fm = FileManager.default
+        let attrs = try fm.attributesOfItem(atPath: sourceURL.path)
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 1024 else {
+            throw APIError.transport("本地视频文件过小或为空")
+        }
+        let directory = directoryOverride ?? FileLocations.projectVideosDirectory(projectKey)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = uniqueDestination(in: directory, base: fileName, ext: "mp4")
+        let staging = directory.appendingPathComponent(".\(UUID().uuidString).mp4.part")
+        defer { try? fm.removeItem(at: staging) }
+        try fm.copyItem(at: sourceURL, to: staging)
+        try fm.moveItem(at: staging, to: destination)
+        return destination
+    }
+
     /// b64 已落盘的图片 → 项目图片目录（同一套命名/去重规则）。
     static func saveImage(fromFile path: String, name: String, projectKey: String) throws -> URL {
         let source = URL(fileURLWithPath: path)

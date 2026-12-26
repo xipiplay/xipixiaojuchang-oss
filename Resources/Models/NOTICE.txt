@@ -1,0 +1,19 @@
+2xLiveActionV1_SPAN CoreML FP16 Model Notice
+=============================================
+
+The bundled CoreML model `2xLiveActionV1_SPAN_flex_img.mlmodelc` is derived from:
+
+- Model: 2xLiveActionV1_SPAN (SPAN architecture)
+- Author: jcj83429 (published on OpenModelDB)
+- License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+Modifications made for Apple Silicon / macOS deployment:
+1. Fused Conv3XC re-parameterized blocks into equivalent standard Conv2d layers.
+2. Replaced PixelShuffle(2) with an mathematically equivalent rank-4 ConvTranspose2d layer.
+3. Converted weights to FP16 CoreML MLProgram format with dynamic flexible input image dimensions.
+
+Licensed under the Apache License, Version 2.0; you may not use the model weights
+except in compliance with the License. Unless required by applicable law or agreed to
+in writing, software and model weights distributed under the License are distributed
+on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+implied.

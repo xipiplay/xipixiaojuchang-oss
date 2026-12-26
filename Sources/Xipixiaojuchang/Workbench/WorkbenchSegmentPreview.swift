@@ -122,6 +122,7 @@ struct SegmentVersionPanel: View {
         let selectable: Bool
         /// 失败的版本（2026-10-16 用户：点不了）：和别的版本一样能设为当前版本（左边是它的提示词、右边预览写失败原因）；行上也写失败原因
         var failure: String? = nil
+        var isUpscaled2x: Bool = false
     }
 
     private var shot: ShotDraft? { app.shots.first { $0.id == shotID } }
@@ -132,7 +133,7 @@ struct SegmentVersionPanel: View {
             let number = task.versionNumber(in: shot.taskIDs)
             let detail = [task.resolution?.displayName, task.aspectRatio.plainLabel, "\(task.duration) 秒"].compactMap { $0 }.joined(separator: " · ")
             if let path = task.localVideoPath, FileManager.default.fileExists(atPath: path) {
-                return Row(id: id, number: number, path: path, detail: detail, note: nil, selectable: true)
+                return Row(id: id, number: number, path: path, detail: detail, note: nil, selectable: true, isUpscaled2x: task.isUpscaled2x)
             }
             switch task.phase {
             case .failed:
@@ -211,6 +212,11 @@ struct SegmentVersionPanel: View {
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
                             .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
                     }
+                    if row.isUpscaled2x {
+                        Text("超分 2x").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 5).padding(.vertical, 1.5)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.accent.opacity(0.14)))
+                    }
                     if let note = row.note {
                         Text(note).font(.system(size: 11)).foregroundStyle(note == "失败" || note == "下载失败" ? Theme.danger : Color.secondary)
                     }
@@ -244,5 +250,159 @@ struct SegmentVersionPanel: View {
             app.applyVersion(shotID: shotID, taskID: id)
         }
         app.timelineDisplayTaskID = nil
+    }
+}
+
+/// 分镜视频单条 2× 超分按钮与实时进度胶囊（复用于工作台二级页「本段预览」与大预览弹窗右上角）。
+struct VideoUpscaleControl: View {
+    @Environment(AppModel.self) private var app
+    let shotID: UUID
+    /// true = 工作台二级页视频底栏紧凑样式；false = 大预览弹窗右上角磨砂胶囊样式
+    var compact: Bool = true
+
+    private var shot: ShotDraft? { app.shots.first { $0.id == shotID } }
+    private var currentTask: LocalTask? {
+        guard let shot, !shot.showsPendingVersion, let id = shot.taskID else { return nil }
+        return app.store.task(id: id)
+    }
+    private var hasLocalVideo: Bool {
+        guard let path = currentTask?.localVideoPath else { return false }
+        return FileManager.default.fileExists(atPath: path)
+    }
+    private var upscaleState: ShotUpscaleState? { app.shotUpscaleStates[shotID] }
+
+    var body: some View {
+        if let state = upscaleState {
+            stateView(state)
+        } else if hasLocalVideo, let task = currentTask {
+            if task.isUpscaled2x {
+                alreadyUpscaledBadge
+            } else {
+                triggerButton(title: "超分 2x", isRetry: false, tooltip: "本机 CoreML 2× 高清超分，自动新增为新版本并保留原版在历史版本中")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func stateView(_ state: ShotUpscaleState) -> some View {
+        switch state {
+        case .queued:
+            progressPill(text: "排队超分中")
+        case .running(_, let progress):
+            let pct = max(0, min(99, Int((progress * 100).rounded())))
+            progressPill(text: "超分中 \(pct)%")
+        case .failed(_, let message):
+            HStack(spacing: 4) {
+                triggerButton(title: "超分失败 · 重试", isRetry: true, tooltip: "上次超分失败：\(message)")
+                Button {
+                    app.dismissUpscaleFailure(shotID: shotID)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: compact ? 9.5 : 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: compact ? 18 : 22, height: compact ? 18 : 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QuietButtonStyle(hover: .capsule))
+                .help("关闭失败提示")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func triggerButton(title: String, isRetry: Bool, tooltip: String) -> some View {
+        let icon = isRetry ? "arrow.clockwise" : "sparkles"
+        if compact {
+            Button {
+                app.upscaleCurrentVideo(shotID: shotID)
+            } label: {
+                Label(title, systemImage: icon)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(isRetry ? Theme.danger : Theme.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill((isRetry ? Theme.danger : Theme.accent).opacity(0.12)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(QuietButtonStyle(hover: .none))
+            .fixedSize()
+            .help(tooltip)
+            .accessibilityIdentifier("workbench-segment-upscale")
+        } else {
+            Button {
+                app.upscaleCurrentVideo(shotID: shotID)
+            } label: {
+                Label(title, systemImage: icon)
+                    .foregroundStyle(isRetry ? Theme.danger : .primary)
+            }
+            .buttonStyle(OutlineButtonStyle())
+            .padding(4)
+            .background(.regularMaterial, in: Capsule())
+            .help(tooltip)
+            .accessibilityIdentifier("shot-preview-upscale")
+        }
+    }
+
+    @ViewBuilder
+    private func progressPill(text: String) -> some View {
+        let inner = HStack(spacing: 5) {
+            ProgressView()
+                .controlSize(.mini)
+            Text(text)
+                .font(.system(size: compact ? 11.5 : 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(compact ? Theme.accent : .primary)
+                .lineLimit(1)
+            Button {
+                app.cancelUpscale(shotID: shotID)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(QuietButtonStyle(hover: .capsule))
+            .help("取消超分")
+        }
+        if compact {
+            inner
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                .fixedSize()
+                .accessibilityIdentifier("workbench-segment-upscale-progress")
+        } else {
+            inner
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.regularMaterial, in: Capsule())
+                .fixedSize()
+                .accessibilityIdentifier("shot-preview-upscale-progress")
+        }
+    }
+
+    @ViewBuilder
+    private var alreadyUpscaledBadge: some View {
+        let label = Label("已超分 2x", systemImage: "checkmark.seal.fill")
+            .font(.system(size: compact ? 11.5 : 12, weight: .medium))
+            .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+        if compact {
+            label
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                .fixedSize()
+                .help("当前版本已是本机 2× 超分结果；如需重跑请先在「历史版本」切回原版")
+                .accessibilityIdentifier("workbench-segment-upscaled-badge")
+        } else {
+            label
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.regularMaterial, in: Capsule())
+                .fixedSize()
+                .help("当前版本已是本机 2× 超分结果；如需重跑请先在右侧历史版本切回原版")
+                .accessibilityIdentifier("shot-preview-upscaled-badge")
+        }
     }
 }

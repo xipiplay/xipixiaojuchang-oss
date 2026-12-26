@@ -45,7 +45,7 @@ final class PollingManager {
         for task in store.tasks where task.phase == .queued || task.phase == .inProgress {
             // 防御：占位任务（pending-…）不是上游任务号，查不到 → 不恢复轮询。
             // （启动时 `TaskStore.loadFromDisk` 已清理遗留占位；这里只是别让漏网的也开始空转）
-            guard !task.id.hasPrefix("pending-") else { continue }
+            guard !task.id.hasPrefix("pending-"), !task.id.hasPrefix(LocalTask.upscale2xIDPrefix) else { continue }
             resumePolling(task)
         }
         for task in store.tasks {
@@ -72,7 +72,7 @@ final class PollingManager {
     ///   中间退出（比如装新版本）就停在「已完成」却永远没有视频，也没人再管它（2026-10-10 分镜 1-3-1 就是这样）。
     ///   重启后接着下：链接是渠道自己的内容端点（带 key、不像公开直链那样很快过期），所以窗口放宽到 7 天，并且先立刻试一次。
     static func downloadRecovery(for task: LocalTask, now: Date) -> DownloadRecovery {
-        guard task.phase == .completed, task.localVideoPath == nil else { return .none }
+        guard task.phase == .completed, task.localVideoPath == nil, !task.isUpscaled2x else { return .none }
         let age = now.timeIntervalSince(task.updatedAt)
         if task.errorMessage == nil {
             guard age < interruptedDownloadWindow else { return .none }

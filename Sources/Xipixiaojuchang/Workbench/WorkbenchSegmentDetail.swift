@@ -71,12 +71,23 @@ struct WorkbenchSegmentDetail: View {
     }
     @State private var inputCache = InputCache()
 
+    /// 只有工作台藏在后台、且当前也不是生视频页前台弹出的 `.segmentDetail` 浮层时，才冻结缓存省性能；
+    /// 生视频页直接点开分镜弹窗时 `isScriptPageVisible == false`，绝不能冻结，否则点「自动匹配 / 提交」后右栏素材缩略图与预览会停在旧快照。
+    static func shouldFreezeInputCache(isScriptPageVisible: Bool, activeModal: AppModel.AppModalKind?) -> Bool {
+        if isScriptPageVisible { return false }
+        if case .segmentDetail? = activeModal { return false }
+        return true
+    }
+
     /// 相邻两段的缩略图路径**不在这里算**（2026-10-15 用户：有素材的段打开 / 翻页慢）：交出一个「用的时候再算」的闭包，
     /// 页面显示出来之后才去算、去预加载，不占打开这一帧
     private func inputs(ids: [UUID], board: WorkbenchStatus.Board?) -> (ShotDraft?, () -> [String]) {
         let key = "\(episodeIndex)-\(segmentNumber)"
         let neighbors = { neighborThumbnailPaths(ids: ids, board: board) }
-        if !app.isScriptPageVisible, inputCache.key == key { return (inputCache.shot, neighbors) }
+        if Self.shouldFreezeInputCache(isScriptPageVisible: app.isScriptPageVisible, activeModal: app.activeModal),
+           inputCache.key == key {
+            return (inputCache.shot, neighbors)
+        }
         inputCache.key = key
         inputCache.shot = ids.indices.contains(segmentNumber - 1) ? app.shots.first { $0.id == ids[segmentNumber - 1] } : nil
         return (inputCache.shot, neighbors)
@@ -468,6 +479,10 @@ private struct DetailBody: View {
             let attached = WorkbenchVersions.attachedCardID(kind: name.kind, name: name.name, shot: shot, cards: cards, app: app, library: library)
             let selectedID = choices[name.name] ?? attached
                 ?? WorkbenchVersions.currentCardID(kind: name.kind, name: name.name, shot: shot, episode: episodeIndex + 1, cards: cards, app: app, library: library)
+            // 兜底缩略图：若该素材已挂在分镜上（如直接本地入库、没有对应生图卡），直接展示已挂素材的本地图
+            let attachedImagePath = WorkbenchVersions.ownedRefIndices(name: name.name, shot: shot, app: app, library: library)
+                .compactMap { library(shot.imageRefs[$0].libraryItemID)?.existingLocalImageURL?.path }
+                .first
             // 选中的这张角色卡绑了音色：名字旁边一个小喇叭
             let hasVoice = selectedID.flatMap { id in cards.first { $0.id == id } }
                 .flatMap { CardVoice.resolve($0, library: library) } != nil
@@ -475,6 +490,7 @@ private struct DetailBody: View {
                     versions: WorkbenchVersions.versions(kind: name.kind, name: name.name, cards: cards),
                     selectedID: selectedID,
                     attachedID: attached,
+                    attachedImagePath: attachedImagePath,
                     hasVoice: hasVoice)
         }
     }
@@ -515,7 +531,7 @@ private struct DetailBody: View {
     private func previewPanel(width: CGFloat) -> some View {
         let rows = rows
         let pending = rows.filter(\.pending).count
-        let blockHeight = width * 9 / 16 + 26
+        let blockHeight = width * 9 / 16 + 32
         return VStack(alignment: .leading, spacing: 8) {
             rightTabs
             previewTab.frame(height: blockHeight, alignment: .top)
@@ -589,10 +605,13 @@ private struct DetailBody: View {
         if let shot {
             VStack(alignment: .leading, spacing: 8) {
                 SegmentInlinePlayer(shotID: shot.id).id(shot.id)
-                HStack {
+                HStack(spacing: 8) {
                     Text("\(shot.resolution.displayName) · \(shot.aspectRatio.plainLabel) · \(shot.duration) 秒")
-                    Spacer(minLength: 8)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     Text(currentVersionNote(shot))
+                        .lineLimit(1)
+                    VideoUpscaleControl(shotID: shot.id, compact: true)
                 }
                 .font(.system(size: 11.5).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -1004,7 +1023,7 @@ private struct CompactMaterialCard: View {
         let thumbSize = CGSize(width: 64, height: 36)
         let showsActions = hovered || showVersions || showMenu
         HStack(spacing: 8) {
-            MaterialThumb(path: info.selected?.imagePath, kindIcon: info.name.kind.icon, size: thumbSize)
+            MaterialThumb(path: info.selected?.imagePath ?? info.attachedImagePath, kindIcon: info.name.kind.icon, size: thumbSize)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(info.name.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
@@ -1062,6 +1081,8 @@ private struct DetailRowInfo: Identifiable {
     let selectedID: UUID?
     /// 分镜上现在真挂着的版本
     let attachedID: UUID?
+    /// 已挂在分镜上的素材库本地图兜底（无对应生图卡时仍能展示真实缩略图）
+    var attachedImagePath: String? = nil
     var selected: WorkbenchVersions.Version? { versions.first { $0.cardID == selectedID } }
     /// 有图可挂、但现在挂着的不是选中的这个（没挂、或挂的是别的版本）
     var pending: Bool { name.state == .ready && selectedID != attachedID }

@@ -5740,23 +5740,27 @@ struct ShotPreviewSheet: View {
             // ⚠️ 别挡点视频暂停 / 播放
             .allowsHitTesting(false)
         }
-        // 右上角「编辑分镜」：从工作台打开的大预览才有，点了打开这一段的二级页面（2026-10-14 用户）；
-        // 大预览先收起、记下来，二级页面关掉时放回来（2026-10-15 用户，见 `AppModel.shotPreviewReturn`）
+        // 右上角：本机 2× 超分按钮 + 「编辑分镜」（从工作台打开的大预览才有，2026-10-14 用户）
         .overlay(alignment: .topTrailing) {
-            if let edit = app.shotPreviewEditSegment, !app.previewFullscreen {
-                Button {
-                    if let id = app.previewingShotID { app.shotPreviewReturn = (id, edit) }
-                    if let close = app.previewCloseRequest { close() } else { app.previewingShotID = nil }
-                    edit()
-                } label: {
-                    Label("编辑分镜", systemImage: "square.and.pencil")
+            if !app.previewFullscreen {
+                HStack(spacing: 8) {
+                    VideoUpscaleControl(shotID: live.id, compact: false)
+                    if let edit = app.shotPreviewEditSegment {
+                        Button {
+                            if let id = app.previewingShotID { app.shotPreviewReturn = (id, edit) }
+                            if let close = app.previewCloseRequest { close() } else { app.previewingShotID = nil }
+                            edit()
+                        } label: {
+                            Label("编辑分镜", systemImage: "square.and.pencil")
+                        }
+                        .buttonStyle(OutlineButtonStyle())
+                        .padding(4)
+                        .background(.regularMaterial, in: Capsule())
+                        .help("打开这一段的二级页面（点缩略图下面的文字那条也是）")
+                        .accessibilityIdentifier("shot-preview-edit-segment")
+                    }
                 }
-                .buttonStyle(OutlineButtonStyle())
-                .padding(4)
-                .background(.regularMaterial, in: Capsule())
                 .padding(12)
-                .help("打开这一段的二级页面（点缩略图下面的文字那条也是）")
-                .accessibilityIdentifier("shot-preview-edit-segment")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

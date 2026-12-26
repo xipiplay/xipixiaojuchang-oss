@@ -18,4 +18,44 @@ final class ShotSegmentDetailModalTests: XCTestCase {
         XCTAssertEqual(ShotSegmentDetailModal.spot(of: free, archive: archive, board: board),
                        .init(episode: WorkbenchSegmentGrid.otherEpisode, segment: 2), "不在任何一集里：「其他分镜」里的第几个")
     }
+
+    func testInputCacheDoesNotFreezeWhenSegmentDetailModalIsOpenOnVideoPage() {
+        let shotID = UUID()
+        XCTAssertFalse(
+            WorkbenchSegmentDetail.shouldFreezeInputCache(isScriptPageVisible: true, activeModal: nil),
+            "工作台前台可见时不冻结"
+        )
+        XCTAssertFalse(
+            WorkbenchSegmentDetail.shouldFreezeInputCache(isScriptPageVisible: false, activeModal: .segmentDetail(shotID: shotID)),
+            "生视频页前台弹出段落详情浮层时绝不能冻结，否则匹配素材/提交后右栏不刷新"
+        )
+        XCTAssertTrue(
+            WorkbenchSegmentDetail.shouldFreezeInputCache(isScriptPageVisible: false, activeModal: nil),
+            "仅当工作台藏在后台且无段落详情浮层时才冻结缓存"
+        )
+    }
+
+    func testAttachedCardIDFallsBackToImageGenItemIDWhenResultIDMissing() {
+        let app = AppModel()
+        let key = "attach-fallback-" + UUID().uuidString
+        app.currentProjectKey = key
+        var card = ImageGenItem(projectKey: key, type: .scene, name: "断云峰石台", prompt: "p")
+        card.fromEpisode = 1
+        card.results = [ImageGenResult(localPath: "/tmp/duanyun.png", createdAt: Date())]
+        card.status = .success
+        var lib = LibraryItem(kind: .image, localPath: "/tmp/duanyun.png", fileName: "场景-断云峰石台.png", name: "场景-断云峰石台", projectKey: key)
+        lib.imageGenItemID = card.id
+        lib.imageGenResultID = nil
+        var shot = ShotDraft(projectKey: key, prompt: "[图1断云峰石台][][]\n镜头")
+        shot.imageRefs = [MaterialRef(libraryItemID: lib.id)]
+        app.imageItems = [card]
+        app.library = [lib]
+        app.shots = [shot]
+        defer { app.imageItems = []; app.library = []; app.shots = [] }
+
+        XCTAssertEqual(
+            WorkbenchVersions.attachedCardID(kind: .scene, name: "断云峰石台", shot: shot, cards: [card], app: app),
+            card.id
+        )
+    }
 }

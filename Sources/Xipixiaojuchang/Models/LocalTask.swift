@@ -66,11 +66,19 @@ struct LocalTask: Codable, Identifiable, Equatable, Sendable {
     /// 分组键：无 groupID 的任务自成一组
     var groupKey: String { groupID ?? id }
 
+    /// 本机 2x 超分生成的版本任务 ID 前缀（纯本机产物，不走服务端轮询；历史版本与预览据此展示「超分 2x」标记）
+    static let upscale2xIDPrefix = "upscale-2x-"
+
+    /// 是否为本机 2x 超分版本
+    var isUpscaled2x: Bool {
+        id.hasPrefix(Self.upscale2xIDPrefix)
+    }
+
     /// 模型 + 分辨率摘要（任务列表显示用）
     var modeSummary: String {
         let name = model.isEmpty ? "视频" : model
-        if let resolution { return "\(name) · \(resolution.displayName)" }
-        return name
+        let base = resolution.map { "\(name) · \($0.displayName)" } ?? name
+        return isUpscaled2x ? "\(base) · 超分 2x" : base
     }
 }
 
